@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "ghostty-project-logos",
+  "description": "Open each Claude Code project in its own Ghostty window with that project's logo in the background",
+  "owner": { "name": "RobRobM" },
+  "plugins": [
+    {
+      "name": "ghostty-project-logos",
+      "source": "./plugins/ghostty-project-logos",
+      "description": "Give every Claude Code session a Ghostty window with its project's logo, so you always know which project you're typing into",
+      "category": "Productivity"
+    }
+  ]
+}

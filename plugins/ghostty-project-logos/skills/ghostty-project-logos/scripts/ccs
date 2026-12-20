@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# ccs: open Claude Code in its own Ghostty window, with the project's logo in the bottom right corner.
+#
+#   ccs [folder] [-- claude args...]   start a session (default folder: current directory)
+#   ccs --logo <name> <image>          set the logo for project <name> (png, jpg or svg)
+#   ccs --dry-run [folder]             show what would run, start nothing
+#
+# The project name is the folder name. Logos live in ~/.local/share/claude-logos/<name>.png.
+# No logo yet? ccs makes a wordmark from the folder name.
+# Tune with CCS_DIM (logo visibility 0-1, default 0.22) and CCS_BOTTOM (empty pixels below the logo, default 190).
+set -euo pipefail
+
+LOGOS="${CCS_LOGOS:-${XDG_DATA_HOME:-$HOME/.local/share}/claude-logos}"
+CACHE="${CCS_CACHE:-${XDG_CACHE_HOME:-$HOME/.cache}/claude-logos}"
+DIM="${CCS_DIM:-0.22}"
+BOTTOM="${CCS_BOTTOM:-190}"
+
+die() { printf 'ccs: %s\n' "$*" >&2; exit 1; }
+need() { command -v "$1" >/dev/null || die "$1 is not installed ($2)"; }
+need magick "ImageMagick 7"
+
+if [[ "${1:-}" == "--logo" ]]; then
+  [[ $# -eq 3 ]] || die "usage: ccs --logo <name> <image>"
+  [[ "$2" =~ ^[A-Za-z0-9._-]+$ ]] || die "invalid project name: $2"
+  [[ -f "$3" ]] || die "no such file: $3"
+  mkdir -p "$LOGOS"
+  magick -background none -density 384 "$3" -trim +repage -resize 240x240 \
+    -gravity center -extent 240x240 "$LOGOS/$2.png"
+  rm -f "$CACHE/$2.png"
+  printf 'ccs: logo for %s saved as %s\n' "$2" "$LOGOS/$2.png"
+  exit 0
+fi
+
+dry=0
+[[ "${1:-}" == "--dry-run" ]] && { dry=1; shift; }
+dir="."
+if [[ $# -gt 0 && "$1" != "--" ]]; then dir=$1; shift; fi
+[[ "${1:-}" == "--" ]] && shift
+[[ -d "$dir" ]] || die "no such folder: $dir"
+dir=$(cd "$dir" && pwd -P)
+name=$(basename "$dir")
+src="$LOGOS/$name.png"
+out="$CACHE/$name.png"
+
+if (( ! dry )); then
+  need ghostty "version 1.2 or newer, for background images"
+  need claude "Claude Code"
+  mkdir -p "$LOGOS" "$CACHE"
+  [[ -f "$src" ]] || magick -background none -fill '#9399b2' -pointsize 72 label:"$name" "$src"
+  [[ "$out" -nt "$src" ]] || magick "$src" -background none \
+    -channel A -evaluate multiply "$DIM" +channel \
+    -gravity south -splice 0x"$BOTTOM" -gravity east -splice 28x0 "$out"
+fi
+
+cmd=(ghostty --working-directory="$dir" --background-image="$out"
+     --background-image-position=bottom-right --background-image-fit=none
+     --background-image-opacity=1 -e claude --name "$name" "$@")
+if (( dry )); then printf '%q ' "${cmd[@]}"; printf '\n'; exit 0; fi
+setsid -f "${cmd[@]}" >/dev/null 2>&1
+printf 'ccs: started %s\n' "$name"
